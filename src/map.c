@@ -262,9 +262,9 @@ static void draw_map(const GameState *game) {
     const Map *map = game->map;
     const Player *player = game->player;
 
-    printf("\nHP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | Время: %02d:00\n",
+    printf("\nHP: %d/%d | Выносливость: %d/%d | Золото: %d | Гнев природы: %d | Этаж: %d | Время: %02d:00\n",
            player->hp, player->max_hp, player->stamina, player->max_stamina,
-           player->gold, map->floor, game->hour);
+           player->gold, map->nature_anger, map->floor, game->hour);
     printf("Последнее событие: %s\n",
            map->last_event[0] == '\0' ? "Поход начался." : map->last_event);
 
@@ -279,7 +279,7 @@ static void draw_map(const GameState *game) {
         printf("\n");
     }
 
-    printf("%c - вы, %c - стена, %c - руна, %c - лестница вверх, %c - лестница вниз\n",
+    printf("%c - вы, %c - стена, %c - руна, %c/%c - лестницы, T/R - дерево/камень, + - лечение, M/E - противник\n",
            CELL_HERO, CELL_WALL, CELL_RUNE, CELL_STAIRS_UP, CELL_STAIRS_DOWN);
 }
 
@@ -320,8 +320,6 @@ static void write_trip_diary(const GameState *game) {
 }
 
 void adventure(GameState *game) {
-    int action;
-
     if (game->player == NULL) {
         printf("Сначала создайте персонажа.\n");
         return;
@@ -389,6 +387,9 @@ void adventure(GameState *game) {
             }
 
             int next_floor = game->map->floor + 1;
+            int healing_bonus = game->map->resource_count == 0 ||
+                game->map->resources_destroyed * 100 <
+                game->map->resource_count * 10;
             game->player->gold += GOLD_MULTIPLIER * next_floor;
 
             if (game->player->stamina <= 0 ||
@@ -401,7 +402,7 @@ void adventure(GameState *game) {
             game->trip_monsters += game->map->monsters_defeated;
             free_map(game);
             game->map = create_floor(next_floor, &game->player->x,
-                                     &game->player->y, 0);
+                                     &game->player->y, healing_bonus);
             game->trip_floor = next_floor;
             if (game->map == NULL) {
                 game->player->x = 0;
@@ -413,6 +414,10 @@ void adventure(GameState *game) {
 
             printf("Вы перешли на этаж %d и получили %d золота.\n",
                    next_floor, GOLD_MULTIPLIER * next_floor);
+            if (healing_bonus) {
+                snprintf(game->map->last_event, sizeof(game->map->last_event),
+                         "Вы сохранили ресурсы: на этаже больше лечебных кустов.");
+            }
         }
     }
 }

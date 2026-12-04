@@ -169,6 +169,38 @@ static void remove_entity(Map *map, Entity *entity) {
     entity->is_alive = 0;
 }
 
+static int spawn_ent(Map *map) {
+    int x, y;
+    if (map->entity_count >= map->entity_capacity ||
+        !find_free_cell(map, &x, &y)) {
+        return 0;
+    }
+
+    Entity *ent = &map->entities[map->entity_count++];
+    set_entity(ent, ENT_ENT, map->floor);
+    ent->x = x;
+    ent->y = y;
+    map->cells[y][x] = ent->symbol;
+    map->ents_spawned++;
+    return 1;
+}
+
+static void check_nature_balance(Map *map) {
+    char previous_event[LAST_EVENT_SIZE];
+
+    if (map->ents_spawned > 0 || map->resource_count == 0) return;
+    if (map->resources_destroyed * PERCENT_TOTAL <= map->resource_count * 50) return;
+
+    int spawned = spawn_ent(map);
+    spawned += spawn_ent(map);
+    if (spawned > 0) {
+        snprintf(previous_event, sizeof(previous_event), "%s", map->last_event);
+        snprintf(map->last_event, sizeof(map->last_event),
+                 "%.80s Гнев природы: появились Энты (%d).",
+                 previous_event, spawned);
+    }
+}
+
 EntityActionResult interact_entity(GameState *game, Entity *entity) {
     Player *player = game->player;
     Map *map = game->map;
@@ -192,6 +224,7 @@ EntityActionResult interact_entity(GameState *game, Entity *entity) {
 
         remove_entity(map, entity);
         map->resources_destroyed++;
+        if (entity->type == ENT_TREE) map->nature_anger++;
         if (add_drop(player, entity->drop_item_id)) {
             snprintf(map->last_event, sizeof(map->last_event),
                      "Добыто: %s.", game->item_names[entity->drop_item_id]);
@@ -199,6 +232,7 @@ EntityActionResult interact_entity(GameState *game, Entity *entity) {
             snprintf(map->last_event, sizeof(map->last_event),
                      "Ресурс добыт, но рюкзак полон.");
         }
+        check_nature_balance(map);
         return ENTITY_ACTION_DONE;
     }
 
@@ -228,6 +262,7 @@ EntityActionResult interact_entity(GameState *game, Entity *entity) {
         remove_entity(map, entity);
         player->gold += reward;
         map->monsters_defeated++;
+        map->nature_anger++;
         if (rand() % PERCENT_TOTAL < TROPHY_CHANCE) {
             if (add_drop(player, 4)) {
                 snprintf(map->last_event, sizeof(map->last_event),
