@@ -7,6 +7,9 @@
 #define INVENTORY_SIZE 10
 #define NIGHT_HOUR 2
 #define MORNING_HOUR 8
+#define LAST_EVENT_SIZE 160
+
+struct Entity;
 
 typedef enum {
     HOUSE_TENT = 0,
@@ -38,6 +41,8 @@ typedef struct Player {
     int stamina;
     int max_stamina;
     int gold;
+    int attack;
+    int defense;
 
     int x;
     int y;
@@ -51,6 +56,16 @@ typedef struct Map {
     int width;
     int height;
     int floor;
+    struct Entity *entities;
+    int entity_count;
+    int entity_capacity;
+    int resource_count;
+    int resources_destroyed;
+    int nature_anger;
+    int ents_spawned;
+    int monsters_defeated;
+    int healing_bonus;
+    char last_event[LAST_EVENT_SIZE];
 } Map;
 
 typedef struct {

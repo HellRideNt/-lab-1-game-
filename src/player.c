@@ -8,6 +8,8 @@
 #define START_HP 100
 #define START_STAMINA 50
 #define START_GOLD 100
+#define START_ATTACK 5
+#define START_DEFENSE 2
 #define FIRST_HOUSE_UPGRADE_COST 100
 #define CABIN_UPGRADE_COST 500
 #define HOME_UPGRADE_COST 1500
@@ -88,6 +90,8 @@ void create_player(GameState *game) {
     player->stamina = START_STAMINA;
     player->max_stamina = START_STAMINA;
     player->gold = START_GOLD;
+    player->attack = START_ATTACK;
+    player->defense = START_DEFENSE;
     player->x = 0;
     player->y = 0;
 
@@ -118,6 +122,8 @@ void show_player_card(const GameState *game) {
     printf("Выносливость: %d/%d\n",
            game->player->stamina, game->player->max_stamina);
     printf("Золото: %d\n", game->player->gold);
+    printf("Атака: %d | Защита: %d\n",
+           game->player->attack, game->player->defense);
     printf("Жильё: %s\n", house_name(game->player->farmhouse.level));
     printf("День %d - %02d:00\n", game->day, game->hour);
 
