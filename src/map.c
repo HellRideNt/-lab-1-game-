@@ -1,5 +1,6 @@
 #include "map.h"
 #include "entity.h"
+#include "player.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -283,12 +284,39 @@ static void draw_map(const GameState *game) {
 }
 
 static void emergency_return(GameState *game) {
+    FILE *diary = fopen("diary.txt", "a");
+    if (diary != NULL) {
+        fprintf(diary,
+                "Поход завершён обмороком: день %d, этаж %d, ресурсов добыто %d, монстров побеждено %d.\n",
+                game->day, game->map != NULL ? game->map->floor : game->trip_floor,
+                game->trip_resources + (game->map != NULL ? game->map->resources_destroyed : 0),
+                game->trip_monsters + (game->map != NULL ? game->map->monsters_defeated : 0));
+        fclose(diary);
+    } else {
+        printf("Не удалось записать отчёт в diary.txt.\n");
+    }
     free_map(game);
     game->player->gold /= 2;
+    rest_player(game);
     game->player->x = 0;
     game->player->y = 0;
     printf("Вы обессилели и потеряли сознание. Спасатели доставили вас домой.\n");
     printf("За помощь забрали половину золота. Осталось: %d.\n", game->player->gold);
+}
+
+static void write_trip_diary(const GameState *game) {
+    FILE *diary = fopen("diary.txt", "a");
+    if (diary == NULL) {
+        printf("Не удалось записать отчёт в diary.txt.\n");
+        return;
+    }
+
+    fprintf(diary,
+            "Поход завершён: день %d, этаж %d, ресурсов добыто %d, монстров побеждено %d.\n",
+            game->day, game->map != NULL ? game->map->floor : game->trip_floor,
+            game->trip_resources + (game->map != NULL ? game->map->resources_destroyed : 0),
+            game->trip_monsters + (game->map != NULL ? game->map->monsters_defeated : 0));
+    fclose(diary);
 }
 
 void adventure(GameState *game) {
@@ -313,6 +341,10 @@ void adventure(GameState *game) {
         return;
     }
 
+    game->trip_resources = 0;
+    game->trip_monsters = 0;
+    game->trip_floor = game->map->floor;
+
     printf("Вы отправились исследовать башню.\n");
 
     while (game->map != NULL) {
@@ -321,6 +353,7 @@ void adventure(GameState *game) {
 
         if (direction == DIR_QUIT) {
             if (game->map->cells[game->player->y][game->player->x] == CELL_STAIRS_DOWN) {
+                write_trip_diary(game);
                 free_map(game);
                 game->player->x = 0;
                 game->player->y = 0;
@@ -364,12 +397,16 @@ void adventure(GameState *game) {
                 return;
             }
 
+            game->trip_resources += game->map->resources_destroyed;
+            game->trip_monsters += game->map->monsters_defeated;
             free_map(game);
             game->map = create_floor(next_floor, &game->player->x,
                                      &game->player->y, 0);
+            game->trip_floor = next_floor;
             if (game->map == NULL) {
                 game->player->x = 0;
                 game->player->y = 0;
+                write_trip_diary(game);
                 printf("Не удалось создать следующий этаж. Поход завершён.\n");
                 return;
             }

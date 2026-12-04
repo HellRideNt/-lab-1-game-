@@ -74,6 +74,9 @@ typedef struct {
 
     int day;
     int hour;
+    int trip_resources;
+    int trip_monsters;
+    int trip_floor;
 
     char item_names[ITEMS_COUNT][ITEM_NAME_SIZE];
 } GameState;

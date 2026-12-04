@@ -16,6 +16,8 @@
 #define PERCENT_TOTAL 100
 #define ACTION_STAMINA_COST 2
 #define HEAL_AMOUNT 25
+#define MIN_DAMAGE 1
+#define TROPHY_CHANCE 25
 
 static int random_range(int min, int max) {
     return min + rand() % (max - min + 1);
@@ -218,7 +220,38 @@ EntityActionResult interact_entity(GameState *game, Entity *entity) {
         return ENTITY_ACTION_DONE;
     }
 
+    int player_damage = player->attack - entity->defense / 2;
+    if (player_damage < MIN_DAMAGE) player_damage = MIN_DAMAGE;
+    entity->hp -= player_damage;
+    if (entity->hp <= 0) {
+        int reward = entity->reward_gold;
+        remove_entity(map, entity);
+        player->gold += reward;
+        map->monsters_defeated++;
+        if (rand() % PERCENT_TOTAL < TROPHY_CHANCE) {
+            if (add_drop(player, 4)) {
+                snprintf(map->last_event, sizeof(map->last_event),
+                         "Противник побеждён: +%d золота, трофей %s.",
+                         reward, game->item_names[4]);
+            } else {
+                snprintf(map->last_event, sizeof(map->last_event),
+                         "Противник побеждён: +%d золота. Рюкзак полон.",
+                         reward);
+            }
+        } else {
+            snprintf(map->last_event, sizeof(map->last_event),
+                     "Противник побеждён: +%d золота.", reward);
+        }
+        return ENTITY_ACTION_DONE;
+    }
+
+    int enemy_damage = entity->attack - player->defense / 2;
+    if (enemy_damage < MIN_DAMAGE) enemy_damage = MIN_DAMAGE;
+    player->hp -= enemy_damage;
     snprintf(map->last_event, sizeof(map->last_event),
-             "Перед вами опасный противник.");
+             "Вы нанесли %d урона; противник ответил на %d. У него %d HP.",
+             player_damage, enemy_damage, entity->hp);
+    if (player->hp <= 0) return ENTITY_PLAYER_DOWN;
+
     return ENTITY_ACTION_DONE;
 }
