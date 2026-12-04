@@ -14,6 +14,8 @@
 #define HEALING_BUSH_DIVISOR 5
 #define DEPTH_GROWTH_PERCENT 15
 #define PERCENT_TOTAL 100
+#define ACTION_STAMINA_COST 2
+#define HEAL_AMOUNT 25
 
 static int random_range(int min, int max) {
     return min + rand() % (max - min + 1);
@@ -148,4 +150,75 @@ Entity *find_entity(Map *map, int x, int y) {
         }
     }
     return NULL;
+}
+
+static int add_drop(Player *player, int item_id) {
+    for (int i = 0; i < INVENTORY_SIZE; i++) {
+        if (player->inventory[i] == 0) {
+            player->inventory[i] = item_id;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void remove_entity(Map *map, Entity *entity) {
+    map->cells[entity->y][entity->x] = FLOOR_CELL;
+    entity->is_alive = 0;
+}
+
+EntityActionResult interact_entity(GameState *game, Entity *entity) {
+    Player *player = game->player;
+    Map *map = game->map;
+
+    if (player->stamina < ACTION_STAMINA_COST) {
+        player->stamina = 0;
+        snprintf(map->last_event, sizeof(map->last_event),
+                 "Не хватило выносливости на действие.");
+        return ENTITY_PLAYER_DOWN;
+    }
+    player->stamina -= ACTION_STAMINA_COST;
+
+    if (entity->type == ENT_TREE || entity->type == ENT_ROCK) {
+        entity->hp -= player->attack;
+        if (entity->hp > 0) {
+            snprintf(map->last_event, sizeof(map->last_event),
+                     "Удар: -%d прочности, осталось %d.",
+                     player->attack, entity->hp);
+            return ENTITY_ACTION_DONE;
+        }
+
+        remove_entity(map, entity);
+        map->resources_destroyed++;
+        if (add_drop(player, entity->drop_item_id)) {
+            snprintf(map->last_event, sizeof(map->last_event),
+                     "Добыто: %s.", game->item_names[entity->drop_item_id]);
+        } else {
+            snprintf(map->last_event, sizeof(map->last_event),
+                     "Ресурс добыт, но рюкзак полон.");
+        }
+        return ENTITY_ACTION_DONE;
+    }
+
+    if (entity->type == ENT_HEAL) {
+        int old_hp = player->hp;
+        int old_stamina = player->stamina;
+        player->hp += HEAL_AMOUNT;
+        player->stamina += HEAL_AMOUNT;
+        if (player->hp > player->max_hp) player->hp = player->max_hp;
+        if (player->stamina > player->max_stamina) {
+            player->stamina = player->max_stamina;
+        }
+        player->x = entity->x;
+        player->y = entity->y;
+        remove_entity(map, entity);
+        snprintf(map->last_event, sizeof(map->last_event),
+                 "Куст восстановил %d HP и %d выносливости.",
+                 player->hp - old_hp, player->stamina - old_stamina);
+        return ENTITY_ACTION_DONE;
+    }
+
+    snprintf(map->last_event, sizeof(map->last_event),
+             "Перед вами опасный противник.");
+    return ENTITY_ACTION_DONE;
 }

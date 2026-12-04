@@ -25,8 +25,15 @@ typedef struct Entity {
     int is_alive;
 } Entity;
 
+typedef enum {
+    ENTITY_ACTION_FAILED = 0,
+    ENTITY_ACTION_DONE = 1,
+    ENTITY_PLAYER_DOWN = -1
+} EntityActionResult;
+
 int generate_entities(Map *map, int healing_bonus);
 void free_entities(Map *map);
 Entity *find_entity(Map *map, int x, int y);
+EntityActionResult interact_entity(GameState *game, Entity *entity);
 
 #endif

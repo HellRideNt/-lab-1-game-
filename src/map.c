@@ -236,6 +236,11 @@ static int move_player(GameState *game, Direction direction) {
     }
 
     char destination = game->map->cells[new_y][new_x];
+    Entity *entity = find_entity(game->map, new_x, new_y);
+    if (entity != NULL) {
+        return interact_entity(game, entity) == ENTITY_PLAYER_DOWN ? -1 : 3;
+    }
+
     if (!is_passable(destination)) {
         printf("Туда нельзя: там стена!\n");
         return 0;
@@ -259,6 +264,8 @@ static void draw_map(const GameState *game) {
     printf("\nHP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | Время: %02d:00\n",
            player->hp, player->max_hp, player->stamina, player->max_stamina,
            player->gold, map->floor, game->hour);
+    printf("Последнее событие: %s\n",
+           map->last_event[0] == '\0' ? "Поход начался." : map->last_event);
 
     for (int y = 0; y < map->height; y++) {
         for (int x = 0; x < map->width; x++) {
@@ -329,7 +336,12 @@ void adventure(GameState *game) {
             continue;
         }
 
-        game->player->stamina--;
+        if (move_result == -1) {
+            emergency_return(game);
+            return;
+        }
+
+        if (move_result != 3) game->player->stamina--;
         if (game->player->stamina <= 0) {
             emergency_return(game);
             return;
