@@ -21,6 +21,13 @@
 #define PERCENT_TOTAL 100
 #define INPUT_LINE_LEN 32
 #define GOLD_MULTIPLIER 10
+#define MAP_MAX_CELLS (MAP_MAX_SIZE * MAP_MAX_SIZE)
+#define NEIGHBOR_COUNT 4
+
+typedef struct {
+    int x;
+    int y;
+} MapPoint;
 
 static int random_range(int min, int max) {
     return min + rand() % (max - min + 1);
@@ -126,6 +133,72 @@ static int pick_free_cell(Map *map, int *out_x, int *out_y) {
     return 0;
 }
 
+static MapPoint find_reachable_cells(const Map *map, int start_x, int start_y,
+                                    int visited[MAP_MAX_SIZE][MAP_MAX_SIZE]) {
+    MapPoint queue[MAP_MAX_CELLS];
+    const int dx[NEIGHBOR_COUNT] = {0, 0, -1, 1};
+    const int dy[NEIGHBOR_COUNT] = {-1, 1, 0, 0};
+    int head = 0;
+    int count = 1;
+
+    memset(visited, 0, sizeof(int) * MAP_MAX_CELLS);
+    queue[0] = (MapPoint){start_x, start_y};
+    visited[start_y][start_x] = 1;
+
+    while (head < count) {
+        MapPoint point = queue[head++];
+        for (int i = 0; i < NEIGHBOR_COUNT; i++) {
+            int x = point.x + dx[i];
+            int y = point.y + dy[i];
+            if (x < 1 || x >= map->width - 1 ||
+                y < 1 || y >= map->height - 1) continue;
+            if (visited[y][x] || map->cells[y][x] == CELL_WALL) continue;
+
+            visited[y][x] = 1;
+            queue[count++] = (MapPoint){x, y};
+        }
+    }
+
+    return queue[count - 1];
+}
+
+static MapPoint connect_floor(Map *map, int start_x, int start_y) {
+    int visited[MAP_MAX_SIZE][MAP_MAX_SIZE];
+    find_reachable_cells(map, start_x, start_y, visited);
+
+    for (int y = 1; y < map->height - 1; y++) {
+        for (int x = 1; x < map->width - 1; x++) {
+            if (map->cells[y][x] == CELL_WALL || visited[y][x]) continue;
+
+            int path_x = x;
+            int path_y = y;
+            while (path_x != start_x) {
+                if (map->cells[path_y][path_x] == CELL_WALL) {
+                    map->cells[path_y][path_x] = CELL_FLOOR;
+                }
+                path_x += path_x < start_x ? 1 : -1;
+            }
+            while (path_y != start_y) {
+                if (map->cells[path_y][path_x] == CELL_WALL) {
+                    map->cells[path_y][path_x] = CELL_FLOOR;
+                }
+                path_y += path_y < start_y ? 1 : -1;
+            }
+            find_reachable_cells(map, start_x, start_y, visited);
+        }
+    }
+
+    /* Даже у полностью окружённой точки входа должен быть выход. */
+    if (start_x < map->width - 2) {
+        map->cells[start_y][start_x + 1] = CELL_FLOOR;
+    } else {
+        map->cells[start_y][start_x - 1] = CELL_FLOOR;
+    }
+
+    /* Самая дальняя клетка не перекроет путь из других комнат к входу. */
+    return find_reachable_cells(map, start_x, start_y, visited);
+}
+
 static Map *create_floor(int floor_number, int *start_x, int *start_y,
                          int healing_bonus) {
     Map *map = calloc(1, sizeof(Map));
@@ -151,13 +224,8 @@ static Map *create_floor(int floor_number, int *start_x, int *start_y,
     }
     map->cells[*start_y][*start_x] = CELL_STAIRS_DOWN;
 
-    int up_x, up_y;
-    if (!pick_free_cell(map, &up_x, &up_y)) {
-        up_x = map->width - 2;
-        up_y = map->height - 2;
-        map->cells[up_y][up_x] = CELL_FLOOR;
-    }
-    map->cells[up_y][up_x] = CELL_STAIRS_UP;
+    MapPoint upstairs = connect_floor(map, *start_x, *start_y);
+    map->cells[upstairs.y][upstairs.x] = CELL_STAIRS_UP;
 
     if (!generate_entities(map, healing_bonus)) {
         release_map(map, 1);
