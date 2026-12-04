@@ -25,4 +25,8 @@ typedef struct Entity {
     int is_alive;
 } Entity;
 
+int generate_entities(Map *map, int healing_bonus);
+void free_entities(Map *map);
+Entity *find_entity(Map *map, int x, int y);
+
 #endif

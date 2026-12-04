@@ -1,0 +1,151 @@
+#include "entity.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+#define FLOOR_CELL '.'
+#define TREE_SYMBOL 'T'
+#define ROCK_SYMBOL 'R'
+#define HEAL_SYMBOL '+'
+#define MONSTER_SYMBOL 'M'
+#define MIN_ENTITY_COUNT 6
+#define MAX_ENTITY_COUNT 20
+#define ENTITY_CELLS_DIVISOR 30
+#define HEALING_BUSH_DIVISOR 5
+#define DEPTH_GROWTH_PERCENT 15
+#define PERCENT_TOTAL 100
+
+static int random_range(int min, int max) {
+    return min + rand() % (max - min + 1);
+}
+
+static int scaled_value(int base, int floor) {
+    int multiplier = PERCENT_TOTAL + (floor - 1) * DEPTH_GROWTH_PERCENT;
+    return base * multiplier / PERCENT_TOTAL;
+}
+
+static int find_free_cell(Map *map, int *out_x, int *out_y) {
+    int count = 0;
+    int target;
+
+    for (int y = 1; y < map->height - 1; y++) {
+        for (int x = 1; x < map->width - 1; x++) {
+            if (map->cells[y][x] == FLOOR_CELL) count++;
+        }
+    }
+    if (count == 0) return 0;
+
+    target = rand() % count;
+    for (int y = 1; y < map->height - 1; y++) {
+        for (int x = 1; x < map->width - 1; x++) {
+            if (map->cells[y][x] != FLOOR_CELL) continue;
+            if (target-- == 0) {
+                *out_x = x;
+                *out_y = y;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static void set_entity(Entity *entity, EntityType type, int floor) {
+    entity->type = type;
+    entity->is_alive = 1;
+    entity->drop_item_id = 0;
+
+    switch (type) {
+        case ENT_TREE:
+            entity->symbol = TREE_SYMBOL;
+            entity->max_hp = scaled_value(10, floor);
+            entity->drop_item_id = 1;
+            break;
+        case ENT_ROCK:
+            entity->symbol = ROCK_SYMBOL;
+            entity->max_hp = scaled_value(15, floor);
+            entity->drop_item_id = 2;
+            break;
+        case ENT_HEAL:
+            entity->symbol = HEAL_SYMBOL;
+            entity->max_hp = 1;
+            break;
+        case ENT_MONSTER:
+            entity->symbol = MONSTER_SYMBOL;
+            entity->max_hp = scaled_value(25, floor);
+            entity->attack = scaled_value(8, floor);
+            entity->defense = scaled_value(2, floor);
+            entity->reward_gold = scaled_value(20, floor);
+            break;
+        case ENT_ENT:
+            entity->symbol = 'E';
+            entity->max_hp = scaled_value(45, floor);
+            entity->attack = scaled_value(12, floor);
+            entity->defense = scaled_value(7, floor);
+            entity->reward_gold = scaled_value(45, floor);
+            break;
+    }
+    entity->hp = entity->max_hp;
+}
+
+int generate_entities(Map *map, int healing_bonus) {
+    int area = (map->width - 2) * (map->height - 2);
+    int count = area / ENTITY_CELLS_DIVISOR;
+    int heal_count;
+
+    if (count < MIN_ENTITY_COUNT) count = MIN_ENTITY_COUNT;
+    if (count > MAX_ENTITY_COUNT) count = MAX_ENTITY_COUNT;
+    map->entity_capacity = area;
+    map->entities = calloc((size_t)map->entity_capacity, sizeof(Entity));
+    if (map->entities == NULL) return 0;
+
+    heal_count = count / HEALING_BUSH_DIVISOR;
+    if (heal_count == 0) heal_count = 1;
+    if (healing_bonus) heal_count *= 2;
+    map->healing_bonus = healing_bonus;
+
+    for (int i = 0; i < count; i++) {
+        EntityType type;
+        int x, y;
+
+        if (i < heal_count) {
+            type = ENT_HEAL;
+        } else {
+            switch (random_range(0, 3)) {
+                case 0: type = ENT_TREE; break;
+                case 1: type = ENT_ROCK; break;
+                default: type = ENT_MONSTER; break;
+            }
+        }
+
+        if (!find_free_cell(map, &x, &y)) break;
+        Entity *entity = &map->entities[map->entity_count++];
+        set_entity(entity, type, map->floor);
+        entity->x = x;
+        entity->y = y;
+        map->cells[y][x] = entity->symbol;
+        if (type == ENT_TREE || type == ENT_ROCK) map->resource_count++;
+    }
+
+    return 1;
+}
+
+void free_entities(Map *map) {
+    if (map == NULL || map->entities == NULL) return;
+    printf("Память массива сущностей по адресу %p освобождена\n",
+           (void *)map->entities);
+    free(map->entities);
+    map->entities = NULL;
+    map->entity_count = 0;
+    map->entity_capacity = 0;
+}
+
+Entity *find_entity(Map *map, int x, int y) {
+    if (map == NULL) return NULL;
+    for (int i = 0; i < map->entity_count; i++) {
+        Entity *entity = &map->entities[i];
+        if (entity->is_alive && entity->x == x && entity->y == y) {
+            return entity;
+        }
+    }
+    return NULL;
+}

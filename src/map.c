@@ -1,4 +1,5 @@
 #include "map.h"
+#include "entity.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -35,6 +36,8 @@ static void release_map(Map *map, int show_message) {
         }
         free(map->cells);
     }
+
+    free_entities(map);
 
     if (show_message) {
         printf("Память структуры по адресу %p освобождена\n", (void *)map);
@@ -122,7 +125,8 @@ static int pick_free_cell(Map *map, int *out_x, int *out_y) {
     return 0;
 }
 
-static Map *create_floor(int floor_number, int *start_x, int *start_y) {
+static Map *create_floor(int floor_number, int *start_x, int *start_y,
+                         int healing_bonus) {
     Map *map = calloc(1, sizeof(Map));
     if (map == NULL) {
         return NULL;
@@ -153,6 +157,11 @@ static Map *create_floor(int floor_number, int *start_x, int *start_y) {
         map->cells[up_y][up_x] = CELL_FLOOR;
     }
     map->cells[up_y][up_x] = CELL_STAIRS_UP;
+
+    if (!generate_entities(map, healing_bonus)) {
+        release_map(map, 1);
+        return NULL;
+    }
 
     return map;
 }
@@ -291,7 +300,7 @@ void adventure(GameState *game) {
         return;
     }
 
-    game->map = create_floor(1, &game->player->x, &game->player->y);
+    game->map = create_floor(1, &game->player->x, &game->player->y, 0);
     if (game->map == NULL) {
         printf("Ошибка: не удалось выделить память под карту.\n");
         return;
@@ -344,7 +353,8 @@ void adventure(GameState *game) {
             }
 
             free_map(game);
-            game->map = create_floor(next_floor, &game->player->x, &game->player->y);
+            game->map = create_floor(next_floor, &game->player->x,
+                                     &game->player->y, 0);
             if (game->map == NULL) {
                 game->player->x = 0;
                 game->player->y = 0;
